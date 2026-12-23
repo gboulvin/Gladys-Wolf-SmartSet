@@ -17,6 +17,7 @@ import {
   AUTH_URL,
   BASE_URL,
   MAX_PASSWORD_LENGTH,
+  REQUEST_TIMEOUT_MS,
 } from './constants.js';
 
 const MAX_REDIRECTS = 10;
@@ -120,6 +121,8 @@ export async function authenticate({ username, password, fetchImpl = fetch, now 
     );
   }
 
+  const send = (url, init = {}) =>
+    fetchImpl(url, { ...init, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
   const jar = new CookieJar();
   const { verifier, challenge } = createPkcePair();
   const state = base64url(randomBytes(16));
@@ -127,7 +130,7 @@ export async function authenticate({ username, password, fetchImpl = fetch, now 
   const loginUrl = `${AUTH_URL}/Account/Login?${new URLSearchParams({ ReturnUrl: returnUrl })}`;
 
   // 1. The login page: antiforgery cookie + token.
-  const page = await fetchImpl(loginUrl, { redirect: 'manual' });
+  const page = await send(loginUrl, { redirect: 'manual' });
   jar.store(page);
   const token = extractVerificationToken(await page.text());
   if (!token) {
@@ -137,7 +140,7 @@ export async function authenticate({ username, password, fetchImpl = fetch, now 
   }
 
   // 2. Post the form, then follow the redirects up to the portal callback.
-  let response = await fetchImpl(loginUrl, {
+  let response = await send(loginUrl, {
     method: 'POST',
     redirect: 'manual',
     headers: {
@@ -162,7 +165,7 @@ export async function authenticate({ username, password, fetchImpl = fetch, now 
       code = target.searchParams.get('code');
       break;
     }
-    response = await fetchImpl(target.href, {
+    response = await send(target.href, {
       redirect: 'manual',
       headers: { Cookie: jar.header() },
     });
@@ -173,7 +176,7 @@ export async function authenticate({ username, password, fetchImpl = fetch, now 
   }
 
   // 3. Trade the code for an access token.
-  const tokenResponse = await fetchImpl(`${AUTH_URL}/connect/token`, {
+  const tokenResponse = await send(`${AUTH_URL}/connect/token`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({
@@ -187,7 +190,9 @@ export async function authenticate({ username, password, fetchImpl = fetch, now 
   let body;
   try {
     body = await tokenResponse.json();
-  } catch {
+  } catch (err) {
+    // A body cut by the deadline is not an empty answer.
+    if (err?.name === 'TimeoutError') throw err;
     body = null;
   }
   if (!tokenResponse.ok || !body?.access_token || body.error) {

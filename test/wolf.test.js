@@ -191,3 +191,35 @@ test('the gateway read error is transient', async () => {
   fake.readError = true;
   await assert.rejects(client.getValues(system, parameters), (err) => err.transient === true);
 });
+
+// --- deadlines -----------------------------------------------------------------
+
+test('every request to Wolf SmartSet carries a deadline', async () => {
+  const fake = createFakeWolf();
+  const signals = [];
+  const fetchImpl = (url, init = {}) => {
+    signals.push(init.signal);
+    return fake.fetch(url, init);
+  };
+  const client = newClient(fake, { fetchImpl });
+  await client.getParameters(system);
+  assert.ok(signals.length > 4, 'sign-in, session, texts and portal calls');
+  for (const signal of signals) assert.ok(signal instanceof AbortSignal);
+});
+
+test('a timed-out translation file is an error, not cached as missing', async () => {
+  const fake = createFakeWolf();
+  let silent = true;
+  const fetchImpl = (url, init = {}) => {
+    if (silent && url.includes('/localized-text/')) {
+      return Promise.reject(
+        new DOMException('The operation was aborted due to timeout', 'TimeoutError'),
+      );
+    }
+    return fake.fetch(url, init);
+  };
+  const client = newClient(fake, { fetchImpl });
+  await assert.rejects(client.getTexts('fr'), { name: 'TimeoutError' });
+  silent = false;
+  assert.ok(Object.keys(await client.getTexts('fr')).length > 0);
+});

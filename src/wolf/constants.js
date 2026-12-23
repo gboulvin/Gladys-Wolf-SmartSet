@@ -17,6 +17,10 @@ export const AUTH_SCOPE = 'openid profile api role';
 // The login form of Wolf refuses longer passwords.
 export const MAX_PASSWORD_LENGTH = 30;
 
+// `fetch` alone waits up to 5 minutes for a silent server: every request to
+// Wolf SmartSet gives up after this deadline.
+export const REQUEST_TIMEOUT_MS = 15_000;
+
 // The portal drops a browser session that is not refreshed for a while.
 export const SESSION_REFRESH_MS = 60 * 1000;
 
