@@ -15,6 +15,7 @@ import {
   BASE_URL,
   ERROR_READ_PARAMETER,
   PORTAL_URL,
+  REQUEST_TIMEOUT_MS,
   SESSION_REFRESH_MS,
   WOLF_LANGUAGES,
 } from './constants.js';
@@ -59,6 +60,11 @@ export class WolfClient {
     this.textsCache = new Map();
   }
 
+  // Every portal request carries a deadline (see REQUEST_TIMEOUT_MS).
+  send(url, init = {}) {
+    return this.fetchImpl(url, { ...init, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
+  }
+
   async authorize() {
     this.token = await authenticate({
       username: this.username,
@@ -71,7 +77,7 @@ export class WolfClient {
   }
 
   async createSession() {
-    const response = await this.fetchImpl(`${PORTAL_URL}/api/portal/CreateSession2`, {
+    const response = await this.send(`${PORTAL_URL}/api/portal/CreateSession2`, {
       method: 'POST',
       headers: this.headers(),
       body: JSON.stringify({ Timestamp: portalTimestamp(new Date(this.now())) }),
@@ -98,7 +104,7 @@ export class WolfClient {
       return;
     }
     if (this.now() - this.sessionRefreshedAt >= SESSION_REFRESH_MS) {
-      await this.fetchImpl(`${PORTAL_URL}/api/portal/UpdateSession`, {
+      await this.send(`${PORTAL_URL}/api/portal/UpdateSession`, {
         method: 'POST',
         headers: this.headers(),
         body: JSON.stringify({ SessionId: this.sessionId }),
@@ -122,7 +128,7 @@ export class WolfClient {
         body && typeof body === 'object' && !Array.isArray(body)
           ? { ...body, SessionId: this.sessionId }
           : body;
-      return this.fetchImpl(url.href, {
+      return this.send(url.href, {
         method,
         headers: this.headers(),
         body: payload === undefined ? undefined : JSON.stringify(payload),
@@ -183,13 +189,13 @@ export class WolfClient {
     }
     let texts = {};
     try {
-      const response = await this.fetchImpl(
-        `${BASE_URL}/js/localized-text/text.culture.${culture}.js`,
-      );
+      const response = await this.send(`${BASE_URL}/js/localized-text/text.culture.${culture}.js`);
       if (response.ok) {
         texts = parseLocalizedTexts(await response.text()) ?? {};
       }
     } catch (err) {
+      // A silent portal is not a missing translation: do not cache it.
+      if (err?.name === 'TimeoutError') throw err;
       logger.warn(`Could not load the ${culture} texts of the portal: ${err.message}`);
     }
     this.textsCache.set(culture, texts);
