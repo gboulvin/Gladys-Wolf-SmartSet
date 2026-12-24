@@ -10,6 +10,8 @@ the notes of the version's GitHub Release.
 
 ## [Unreleased]
 
+## [1.0.1] - 2026-12-24
+
 ### Fixed
 
 - A Wolf SmartSet server that never answers no longer blocks the integration for up to five minutes: every request now gives up after 15 seconds.
@@ -37,5 +39,6 @@ the notes of the version's GitHub Release.
   Spanish, and an expert mode publishing every parameter of the controller.
 - Interface and documentation in English, French, German and Spanish.
 
-[Unreleased]: https://github.com/gboulvin/Gladys-Wolf-SmartSet/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/gboulvin/Gladys-Wolf-SmartSet/compare/v1.0.1...HEAD
+[1.0.1]: https://github.com/gboulvin/Gladys-Wolf-SmartSet/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/gboulvin/Gladys-Wolf-SmartSet/releases/tag/v1.0.0
